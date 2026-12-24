@@ -1,0 +1,14 @@
+test:molecule-podman:
+  extends: .ansible-nix-base
+  stage: test-podman
+  needs:
+    - unit:pbt-and-monkeyble
+  tags:
+    - {{ gitlab_podman_tag }}
+  script:
+    - nix develop --command uv run ansible-galaxy collection install -r requirements.yml
+{%- if project_type == 'collection' %}
+    - nix develop --command bash -c 'cd extensions && uv run molecule test -s default'
+{%- else %}
+    - nix develop --command uv run molecule test -s default
+{%- endif %}

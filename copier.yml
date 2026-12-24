@@ -1,0 +1,117 @@
+_subdirectory: template
+_templates_suffix: .jinja
+_answers_file: .copier-answers.ansible.yml
+
+project_type:
+  type: str
+  choices:
+    - collection
+    - role
+  default: collection
+  help: Type de projet Ansible (collection ou role autonome)
+
+namespace:
+  type: str
+  default: to_be_continuous
+  help: Namespace Galaxy (snake_case)
+  validator: "{% if not (namespace | regex_search('^[a-z][a-z0-9_]*$')) %}Utilise uniquement [a-z0-9_] en commencant par une lettre.{% endif %}"
+
+project_name:
+  type: str
+  help: Nom du projet / collection / role (snake_case, identique a template-base)
+  validator: "{% if not (project_name | regex_search('^[a-z][a-z0-9_]*$')) %}Utilise uniquement [a-z0-9_] en commencant par une lettre.{% endif %}"
+
+initial_role_name:
+  type: str
+  default: base
+  when: "{{ project_type == 'collection' }}"
+  validator: "{% if project_type == 'collection' and not (initial_role_name | regex_search('^[a-z][a-z0-9_]*$')) %}Utilise uniquement [a-z0-9_] en commencant par une lettre.{% endif %}"
+  help: Nom du premier role cree dans roles/
+
+project_description:
+  type: str
+  default: Strict Ansible automation project
+  help: Description courte (galaxy.yml / meta/main.yml / flake.nix)
+
+author:
+  type: str
+  default: Pythonpoison48
+  help: Auteur / mainteneur
+
+license:
+  type: str
+  default: MIT
+  help: Licence SPDX
+
+default_branch:
+  type: str
+  default: main
+  help: Branche principale pour les regles CI
+
+min_ansible_core:
+  type: str
+  default: "2.19.0"
+  help: Version minimale d'ansible-core (Data Tagging 2.19+ exige)
+
+incus_vm_image:
+  type: str
+  default: "images:debian/13/cloud"
+  help: Image VM cloud Incus utilisee par le scenario Molecule vm-incus
+
+ci_provider:
+  type: str
+  choices:
+    - gitlab
+    - github
+    - both
+    - none
+  default: both
+  help: Plateforme(s) CI a generer
+
+gitlab_podman_tag:
+  type: str
+  default: podman
+  when: "{{ ci_provider in ['gitlab', 'both'] }}"
+  help: Tag du runner GitLab disposant de Podman pour les tests legers
+
+gitlab_incus_kvm_tag:
+  type: str
+  default: kvm
+  when: "{{ ci_provider in ['gitlab', 'both'] }}"
+  help: Tag du runner GitLab disposant de /dev/kvm et Incus pour les tests VM
+
+github_incus_runner:
+  type: str
+  choices:
+    - ubuntu-latest
+    - self-hosted
+  default: ubuntu-latest
+  when: "{{ ci_provider in ['github', 'both'] }}"
+  help: Runner GitHub Actions pour les tests VM KVM Incus
+
+binary_cache:
+  type: str
+  choices:
+    - none
+    - cachix
+    - attic
+    - harmonia
+    - niks3
+  default: cachix
+  help: Cache binaire Nix externe utilise en CI
+
+_message_after_copy: |
+  Socle Ansible strict (uv + nix flake + Podman + Incus VM) initialise pour {{ project_name }} ({{ project_type }}).
+  Prochaines etapes :
+    1. Si pas deja fait, appliquer template-base avec :
+         lint_command="./scripts/verify-ansible.sh --lint"
+         test_command="./scripts/verify-ansible.sh --unit"
+    2. Initialiser git et generer les lockfiles :
+         git init && git add . && nix flake update
+         nix develop --command uv lock
+         nix develop --command uv sync --frozen
+         nix develop --command uv run ansible-galaxy collection install -r requirements.yml
+    3. Activer les hooks Git :
+         nix develop --command lefthook install
+    4. Lancer toutes les portes qualite :
+         nix develop --command ./scripts/verify-ansible.sh --all

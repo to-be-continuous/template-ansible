@@ -1,0 +1,28 @@
+# Stack Rules — Ansible ({{ project_name }}, {{ project_type }})
+
+## Commands
+
+- Fast lint gate (< 10s): `./scripts/verify-ansible.sh --lint`
+- Unit, PBT, and variable hygiene gate: `./scripts/verify-ansible.sh --unit`
+- Security SAST, OPA, and SBOM gate: `./scripts/verify-ansible.sh --security`
+- Fast container test gate (Podman): `./scripts/verify-ansible.sh --container`
+- Realistic VM test gate (Incus KVM): `./scripts/verify-ansible.sh --vm`
+- Full gate: `./scripts/verify-ansible.sh --all`
+- Format Nix, Shell, Python, and TOML files: `nix fmt`
+- Auto-fix Ansible YAML: `uv run ansible-lint --fix` (exit code `8` means all issues were auto-fixed)
+
+## Strict Ansible Rules (Zero Tolerance, Data Tagging {{ min_ansible_core }}+)
+
+- Use FQCN for every module, action, lookup, and filter (`ansible.builtin.file`, never `file`).
+- Keep every `when:`, `changed_when:`, and `failed_when:` expression strictly boolean (`when: flag | bool` or `when: var is defined`).
+- Never run generic YAML formatters (`yamlfmt`, `yamlfix`, `prettier`) on Ansible YAML; use `yamllint -s` and `ansible-lint --fix`.
+- Declare and type every role input variable in `meta/argument_specs.yml` (verified automatically by `tests_unit/property/test_argspecs_pbt.py`).
+- Prefix every role variable with the role name (`var-naming[no-role-prefix]`).
+- Never disable rules in `.ansible-lint`, `statix.toml`, or `policy/ansible.rego` without explicit justification.
+- Never commit unencrypted `vault*.yml` files (every vault file must start with `$ANSIBLE_VAULT;`).
+- Set `no_log: true` on every task and `argument_specs.yml` option that handles passwords, secrets, tokens, or private keys.
+- Extract non-trivial shell logic out of `ansible.builtin.shell` into `files/*.sh` so `shellcheck --severity=style` checks it directly.
+- Never run `molecule lint` (removed in Molecule v6+); run `./scripts/verify-ansible.sh --lint` instead.
+- Validate CI edits locally before pushing (`check-jsonschema --builtin-schema gitlab-ci`, `actionlint`, `zizmor --persona=pedantic`).
+- Do not mock Ansible handlers directly in Monkeyble 1.7.x on `ansible-core >= 2.21` (`MockedTask` lacks `is_host_notified`); mock regular tasks or test handlers in Molecule.
+- Stop after 3 consecutive failures on the same lint, PBT, Podman, or Incus VM error and report the exact blocker.

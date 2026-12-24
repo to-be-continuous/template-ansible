@@ -1,0 +1,35 @@
+name: Molecule Incus KVM VM
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  test-vm-incus:
+    name: Molecule Incus KVM VM Scenario
+    runs-on: {{ github_incus_runner }}
+    permissions:
+      contents: read
+    env:
+      MOLECULE_RUN_ID: {% raw %}${{ github.run_id }}-${{ github.run_attempt }}{% endraw %}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+{%- if github_incus_runner == 'ubuntu-latest' %}
+
+      - name: Setup Incus KVM daemon
+        uses: ./.github/actions/setup-incus
+{%- endif %}
+
+      - name: Setup Nix and uv
+        uses: ./.github/actions/setup-nix-uv
+
+      - name: Run Molecule Incus VM tests
+        run: sg incus-admin -c "nix develop --command ./scripts/verify-ansible.sh --vm"
+
+      - name: Clean up residual Incus VMs
+        if: always()
+        run: sg incus-admin -c "./scripts/cleanup-incus-vm.sh"

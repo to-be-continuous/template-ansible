@@ -1,0 +1,9 @@
+---
+- name: Inject configuration drift (chaos side_effect)
+  hosts: all
+  become: true
+  tasks:
+    - name: Simulate accidental deletion of managed configuration
+      ansible.builtin.file:
+        path: /etc/{{ project_name }}/service.conf
+        state: absent

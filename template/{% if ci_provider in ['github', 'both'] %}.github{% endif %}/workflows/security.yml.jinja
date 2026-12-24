@@ -1,0 +1,49 @@
+name: SAST, OPA, and SBOM Security Scan
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  security:
+    name: Trivy, Checkov, Semgrep, Conftest, and CycloneDX SBOM
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy and Checkov SARIF reports
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and uv
+        uses: ./.github/actions/setup-nix-uv
+        with:
+          install-collections: "false"
+
+      - name: Run strict security gates
+        run: nix develop --command ./scripts/verify-ansible.sh --security
+
+      - name: Upload Trivy SARIF report
+        if: always() && hashFiles('trivy-ansible.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: trivy-ansible.sarif
+          category: trivy-ansible
+
+      - name: Upload Checkov SARIF report
+        if: always() && hashFiles('results_sarif.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: results_sarif.sarif
+          category: checkov-ansible
+
+      - name: Upload CycloneDX SBOM artifact
+        if: always() && hashFiles('sbom-ansible.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ansible-sbom-cyclonedx
+          path: sbom-ansible.cdx.json
+          retention-days: 30

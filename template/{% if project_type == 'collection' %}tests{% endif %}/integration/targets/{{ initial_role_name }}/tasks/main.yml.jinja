@@ -1,0 +1,18 @@
+---
+- name: Run {{ namespace }}.{{ project_name }}.{{ initial_role_name }} integration test
+  ansible.builtin.include_role:
+    name: {{ namespace }}.{{ project_name }}.{{ initial_role_name }}
+  vars:
+    {{ initial_role_name }}_config_dir: /tmp/{{ project_name }}-integration
+    {{ initial_role_name }}_log_level: warning
+
+- name: Stat rendered configuration file
+  ansible.builtin.stat:
+    path: /tmp/{{ project_name }}-integration/service.conf
+  register: {{ initial_role_name }}_integration_stat
+
+- name: Assert configuration file permissions and existence
+  ansible.builtin.assert:
+    that:
+      - {{ initial_role_name }}_integration_stat.stat.exists | bool
+      - {{ initial_role_name }}_integration_stat.stat.mode == "0640"

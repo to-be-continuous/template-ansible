@@ -1,0 +1,3 @@
+# Managed by Ansible ({{ namespace }}.{{ project_name }}.{{ initial_role_name }})
+enabled = {% raw %}{{ {% endraw %}{{ initial_role_name }}_enabled | bool | lower{% raw %} }}{% endraw %}
+log_level = {% raw %}{{ {% endraw %}{{ initial_role_name }}_log_level{% raw %} }}{% endraw %}

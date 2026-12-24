@@ -1,0 +1,14 @@
+test:molecule-vm-incus:
+  extends: .ansible-nix-base
+  stage: test-vm-incus
+  needs:
+    - test:molecule-podman
+  tags:
+    - {{ gitlab_incus_kvm_tag }}
+  variables:
+    MOLECULE_RUN_ID: "$CI_JOB_ID"
+  script:
+    - nix develop --command uv run ansible-galaxy collection install -r requirements.yml
+    - nix develop --command ./scripts/verify-ansible.sh --vm
+  after_script:
+    - ./scripts/cleanup-incus-vm.sh "$CI_JOB_ID"

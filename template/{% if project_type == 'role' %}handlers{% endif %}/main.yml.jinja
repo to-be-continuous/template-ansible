@@ -1,0 +1,6 @@
+---
+- name: Validate rendered configuration
+  ansible.builtin.stat:
+    path: "{% raw %}{{ {% endraw %}{{ project_name }}_config_dir{% raw %} }}{% endraw %}/service.conf"
+  register: {{ project_name }}_conf_stat
+  failed_when: not ({{ project_name }}_conf_stat.stat.exists | bool)

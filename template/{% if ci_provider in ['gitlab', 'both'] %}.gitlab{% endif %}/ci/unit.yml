@@ -1,0 +1,8 @@
+unit:pbt-and-monkeyble:
+  extends: .ansible-nix-base
+  stage: unit
+  needs:
+    - lint:static-and-policy
+  script:
+    - nix develop --command uv run ansible-galaxy collection install -r requirements.yml
+    - nix develop --command ./scripts/verify-ansible.sh --unit

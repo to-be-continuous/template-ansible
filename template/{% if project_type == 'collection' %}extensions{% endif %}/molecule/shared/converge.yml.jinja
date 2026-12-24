@@ -1,0 +1,8 @@
+---
+- name: Converge {{ namespace }}.{{ project_name }}.{{ initial_role_name }}
+  hosts: all
+  become: true
+  tasks:
+    - name: Include role {{ initial_role_name }}
+      ansible.builtin.include_role:
+        name: {{ namespace }}.{{ project_name }}.{{ initial_role_name }}

@@ -1,0 +1,24 @@
+# {{ namespace }}.{{ project_name }}
+
+{{ project_description }}
+
+## Quickstart (Nix + uv)
+
+```bash
+git init && git add .
+nix flake update
+nix develop --command uv lock
+nix develop --command uv sync --frozen
+nix develop --command uv run ansible-galaxy collection install -r requirements.yml
+nix develop --command ./scripts/verify-ansible.sh --lint
+nix develop --command ./scripts/verify-ansible.sh --unit
+```
+
+## Quality Gates
+
+- `./scripts/verify-ansible.sh --lint` — Nix, Shell, YAML, `ansible-lint --profile production`, `j2lint`, inline ShellCheck, Vault headers, secrets, CI schemas & `zizmor`.
+- `./scripts/verify-ansible.sh --unit` — Syntax check, Hypothesis PBT (`argument_specs.yml` + `.j2`), Monkeyble unit tests, `little-timmy`.
+- `./scripts/verify-ansible.sh --security` — Trivy, Checkov, Semgrep, OPA/Conftest, CycloneDX SBOM & CVE scan.
+- `./scripts/verify-ansible.sh --container` — Molecule Podman (`default`){% if project_type == 'collection' %}, `ansible-test sanity`, and `galaxy-importer`{% endif %}.
+- `./scripts/verify-ansible.sh --vm` — Molecule Incus KVM VM (`vm-incus`) with drift chaos (`side_effect`) and zero-failed-systemd assertion.
+- `./scripts/verify-ansible.sh --all` — Run every gate in order.

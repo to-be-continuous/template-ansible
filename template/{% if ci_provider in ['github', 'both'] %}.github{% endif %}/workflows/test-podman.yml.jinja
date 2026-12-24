@@ -1,0 +1,29 @@
+name: Molecule Podman (Fast Integration)
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  test-podman:
+    name: Molecule Podman Scenario
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and uv
+        uses: ./.github/actions/setup-nix-uv
+
+      - name: Run Molecule Podman tests
+        run: |
+{%- if project_type == 'collection' %}
+          nix develop --command bash -c 'cd extensions && uv run molecule test -s default'
+{%- else %}
+          nix develop --command uv run molecule test -s default
+{%- endif %}

@@ -1,0 +1,45 @@
+[project]
+name = "{{ namespace | replace('_', '-') }}-{{ project_name | replace('_', '-') }}"
+version = "0.1.0"
+description = "{{ project_description }}"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "ansible-core>={{ min_ansible_core }}",
+  "ansible-lint>=26.0.0",
+  "j2lint>=1.2.0",
+  "molecule>=25.0.0",
+  "molecule-plugins[podman]>=23.7.0",
+  "pytest>=8.3.0",
+  "pytest-ansible>=25.0.0",
+  "hypothesis>=6.120.0",
+  "pyyaml>=6.0.2",
+  "jinja2>=3.1.4",
+  "checkov>=3.2.0",
+  "little-timmy>=0.1.0",
+  "monkeyble>=1.7.0",
+  "ruff>=0.8.0",
+{%- if project_type == 'collection' %}
+  "antsibull-docs>=2.15.0",
+  "antsibull-changelog>=0.30.0",
+  "galaxy-importer>=0.4.25",
+{%- endif %}
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests_unit/property"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "S"]
+ignore = ["S101"]

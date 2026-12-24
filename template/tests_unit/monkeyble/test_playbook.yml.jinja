@@ -1,0 +1,20 @@
+---
+{%- set role_prefix = initial_role_name if project_type == 'collection' else project_name %}
+- name: Monkeyble unit test playbook
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    {{ role_prefix }}_enabled: true
+    {{ role_prefix }}_config_dir: /tmp/monkeyble-{{ project_name }}
+    {{ role_prefix }}_config_mode: "0640"
+    {{ role_prefix }}_log_level: info
+    {{ role_prefix }}_secret_token: ""
+  tasks:
+    - name: Run role tasks under Monkeyble mocks
+      ansible.builtin.include_role:
+{%- if project_type == 'collection' %}
+        name: {{ initial_role_name }}
+{%- else %}
+        name: {{ project_name }}
+{%- endif %}

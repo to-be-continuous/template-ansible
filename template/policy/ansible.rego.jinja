@@ -1,0 +1,84 @@
+package main
+
+import rego.v1
+
+# Conftest unrolls top-level YAML lists into individual objects by default.
+tasks contains input if {
+	is_object(input)
+	not input.hosts
+}
+
+tasks contains task if {
+	is_object(input)
+	some task in input.tasks
+}
+
+tasks contains task if {
+	is_array(input)
+	some item in input
+	is_object(item)
+	not item.hosts
+	task := item
+}
+
+tasks contains task if {
+	is_array(input)
+	some play in input
+	is_object(play)
+	some task in play.tasks
+}
+
+# 1. Forbid disabling TLS certificate validation.
+deny contains msg if {
+	some task in tasks
+	some mod_name, mod_args in task
+	is_object(mod_args)
+	mod_args.validate_certs == false
+	msg := sprintf("Task '%s' (%s) disables TLS validation (validate_certs: false).", [object.get(task, "name", "unnamed"), mod_name])
+}
+
+# 2. Require explicit task name when privilege escalation is enabled.
+deny contains msg if {
+	some task in tasks
+	task.become == true
+	not task.name
+	msg := "Every task using 'become: true' must define an explicit 'name'."
+}
+
+# 3. Require no_log: true on tasks referencing secret-like fields or module parameters.
+secret_keywords := {"password", "secret", "token", "private_key", "api_key"}
+
+deny contains msg if {
+	some task in tasks
+	not task.no_log
+	some mod_name, mod_args in task
+	is_object(mod_args)
+	some arg_key, _ in mod_args
+	some kw in secret_keywords
+	contains(lower(arg_key), kw)
+	msg := sprintf("Task '%s' (%s) passes sensitive key '%s' without 'no_log: true'.", [object.get(task, "name", "unnamed"), mod_name, arg_key])
+}
+
+# 4. Forbid world-writable permissions on files, directories, and templates.
+world_writable_modes := {"0777", "777", "0666", "666", "a+w", "o+w"}
+
+deny contains msg if {
+	some task in tasks
+	some mod_name, mod_args in task
+	is_object(mod_args)
+	mode := sprintf("%v", [mod_args.mode])
+	mode in world_writable_modes
+	msg := sprintf("Task '%s' (%s) sets world-writable mode '%s'.", [object.get(task, "name", "unnamed"), mod_name, mode])
+}
+{%- if project_type == 'collection' %}
+
+# 5. Enforce Ansible Data Tagging minimum version in meta/runtime.yml.
+deny contains msg if {
+	is_object(input)
+	req := input.requires_ansible
+	not startswith(req, ">=2.19")
+	not startswith(req, ">=2.20")
+	not startswith(req, ">=2.21")
+	msg := sprintf("meta/runtime.yml must require ansible-core >=2.19 (found '%s').", [req])
+}
+{%- endif %}

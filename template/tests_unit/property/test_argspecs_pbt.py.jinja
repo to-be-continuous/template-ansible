@@ -1,0 +1,120 @@
+"""Property-based and contract tests driven by Ansible meta/argument_specs.yml."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import jinja2
+import yaml
+from hypothesis import given
+from hypothesis import strategies as st
+{% if project_type == 'collection' %}
+ROLE_ROOTS = sorted(Path("roles").glob("*"))
+{% else %}
+ROLE_ROOTS = [Path(".")]
+{% endif %}
+
+SECRET_KEYWORDS = ("password", "secret", "token", "private_key", "api_key")
+
+
+def load_argspec(role_root: Path) -> dict[str, Any]:
+    """Load meta/argument_specs.yml for a role."""
+    spec_path = role_root / "meta" / "argument_specs.yml"
+    assert spec_path.is_file(), f"Missing mandatory contract: {spec_path}"
+    data = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict) and "argument_specs" in data
+    return data["argument_specs"]
+
+
+def strategy_for_option(opt: dict[str, Any]) -> st.SearchStrategy[Any]:
+    """Build a Hypothesis strategy matching an Ansible argument_spec option."""
+    if "choices" in opt:
+        return st.sampled_from(opt["choices"])
+
+    opt_type = opt.get("type", "str")
+    if opt_type == "bool":
+        return st.booleans()
+    if opt_type == "int":
+        return st.integers(min_value=0, max_value=65535)
+    if opt_type == "list":
+        return st.lists(st.text(min_size=1, max_size=24), max_size=5)
+    if opt_type == "dict":
+        return st.dictionaries(st.text(min_size=1, max_size=12), st.text(max_size=24), max_size=4)
+    if opt_type == "path":
+        return st.from_regex(r"^/[a-z0-9_/-]{1,32}$", fullmatch=True)
+    return st.text(
+        alphabet=st.characters(blacklist_categories=("Cs", "Cc")),
+        min_size=0,
+        max_size=40,
+    )
+
+
+def make_jinja_env() -> jinja2.Environment:
+    """Create a strict Jinja2 environment with common Ansible filters."""
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701
+    env.filters["bool"] = lambda value: (
+        value
+        if isinstance(value, bool)
+        else str(value).strip().lower() in {"1", "true", "yes", "on"}
+    )
+    return env
+
+
+def test_defaults_are_declared_in_argument_specs() -> None:
+    """Every variable in defaults/main.yml must be typed in meta/argument_specs.yml."""
+    for role_root in ROLE_ROOTS:
+        specs = load_argspec(role_root)
+        declared: set[str] = set()
+        for entry in specs.values():
+            declared.update((entry.get("options") or {}).keys())
+
+        defaults_path = role_root / "defaults" / "main.yml"
+        if not defaults_path.is_file():
+            continue
+        defaults = yaml.safe_load(defaults_path.read_text(encoding="utf-8")) or {}
+        undeclared = sorted(set(defaults.keys()) - declared)
+        assert not undeclared, (
+            f"{role_root}: undeclared defaults in argument_specs.yml: {undeclared}"
+        )
+
+
+def test_secret_options_enforce_no_log() -> None:
+    """Every secret-like argument_spec option must set no_log: true."""
+    for role_root in ROLE_ROOTS:
+        specs = load_argspec(role_root)
+        for entry_name, entry in specs.items():
+            for opt_name, opt in (entry.get("options") or {}).items():
+                if any(kw in opt_name.lower() for kw in SECRET_KEYWORDS):
+                    assert opt.get("no_log") is True, (
+                        f"{role_root} ({entry_name}): option '{opt_name}' must set no_log: true"
+                    )
+
+
+def test_templates_render_with_strict_undefined() -> None:
+    """Render every .j2 template under randomized valid argument_spec inputs."""
+    env = make_jinja_env()
+    for role_root in ROLE_ROOTS:
+        templates = sorted((role_root / "templates").glob("**/*.j2"))
+        if not templates:
+            continue
+        specs = load_argspec(role_root)
+        options = specs["main"]["options"]
+        vars_strategy = st.fixed_dictionaries(
+            {name: strategy_for_option(opt) for name, opt in options.items()}
+        )
+
+        def _run_for_templates(
+            tpls: list[Path],
+            strategy: st.SearchStrategy[dict[str, Any]],
+        ) -> None:
+            @given(variables=strategy)
+            def _check(variables: dict[str, Any]) -> None:
+                for tpl_path in tpls:
+                    tpl = env.from_string(tpl_path.read_text(encoding="utf-8"))
+                    rendered = tpl.render(**variables)
+                    assert isinstance(rendered, str)
+
+            _check()
+
+        _run_for_templates(templates, vars_strategy)

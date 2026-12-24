@@ -1,0 +1,34 @@
+---
+- name: Run shared role verification assertions
+  ansible.builtin.import_playbook: ../shared/verify.yml
+
+- name: Verify VM-specific OS and systemd health (zero tolerance)
+  hosts: all
+  become: true
+  tasks:
+    - name: Confirm host runs as a real KVM virtual machine
+      ansible.builtin.command:
+        argv:
+          - systemd-detect-virt
+          - --vm
+      register: vm_virt_type
+      changed_when: false
+
+    - name: List failed systemd units
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --failed
+          - --no-legend
+          - --plain
+      register: vm_failed_units
+      changed_when: false
+
+    - name: Assert KVM execution and zero failed systemd units
+      ansible.builtin.assert:
+        that:
+          - (vm_virt_type.stdout | trim | length) > 0
+          - (vm_failed_units.stdout | trim | length) == 0
+        fail_msg: >-
+          VM health check failed. virt={{ vm_virt_type.stdout | trim }},
+          failed_units={{ vm_failed_units.stdout | trim }}

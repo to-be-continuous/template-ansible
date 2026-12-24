@@ -1,0 +1,7 @@
+---
+monkeyble_test_suite:
+  - playbook: tests_unit/monkeyble/test_playbook.yml
+    extra_vars:
+      - tests_unit/monkeyble/scenarios.yml
+    scenarios:
+      - validate_default_task_flow

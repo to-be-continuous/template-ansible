@@ -1,0 +1,31 @@
+---
+- name: Ensure configuration directory exists
+  ansible.builtin.file:
+    path: "{% raw %}{{ {% endraw %}{{ project_name }}_config_dir{% raw %} }}{% endraw %}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  when: {{ project_name }}_enabled | bool
+
+- name: Render hardened configuration file
+  ansible.builtin.template:
+    src: service.conf.j2
+    dest: "{% raw %}{{ {% endraw %}{{ project_name }}_config_dir{% raw %} }}{% endraw %}/service.conf"
+    owner: root
+    group: root
+    mode: "{% raw %}{{ {% endraw %}{{ project_name }}_config_mode{% raw %} }}{% endraw %}"
+  when: {{ project_name }}_enabled | bool
+  notify: Validate rendered configuration
+
+- name: Ensure secret token file is written safely when provided
+  ansible.builtin.copy:
+    content: "{% raw %}{{ {% endraw %}{{ project_name }}_secret_token{% raw %} }}{% endraw %}\n"
+    dest: "{% raw %}{{ {% endraw %}{{ project_name }}_config_dir{% raw %} }}{% endraw %}/token"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when:
+    - {{ project_name }}_enabled | bool
+    - ({{ project_name }}_secret_token | length) > 0

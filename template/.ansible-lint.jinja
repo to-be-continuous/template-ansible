@@ -1,0 +1,19 @@
+---
+profile: production
+
+enable_list:
+  - no-log-password
+  - no-same-owner
+
+sarif_file: ansible-lint-results.sarif
+
+exclude_paths:
+  - .cache/
+  - .direnv/
+  - .github/
+  - .gitlab/
+  - .gitlab-ci.yml
+  - .venv/
+  - policy/
+  - tests_unit/monkeyble/monkeyble.yml
+  - tests_unit/monkeyble/scenarios.yml

@@ -1,0 +1,20 @@
+---
+galaxy_info:
+  role_name: {{ initial_role_name }}
+  namespace: {{ namespace }}
+  author: {{ author }}
+  description: {{ project_description }}
+  license: {{ license }}
+  min_ansible_version: "{{ min_ansible_core }}"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+  galaxy_tags:
+    - linux
+    - security
+dependencies: []

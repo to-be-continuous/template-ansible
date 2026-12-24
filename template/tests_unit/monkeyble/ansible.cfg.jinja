@@ -1,0 +1,12 @@
+[defaults]
+callbacks_enabled = hpe.monkeyble.monkeyble_callback
+stdout_callback = default
+host_key_checking = False
+retry_files_enabled = False
+{%- if project_type == 'collection' %}
+collections_path = ../../.venv/ansible_collections:~/.ansible/collections
+roles_path = ../../roles
+{%- else %}
+collections_path = ../../.venv/ansible_collections:~/.ansible/collections
+roles_path = ../../..
+{%- endif %}

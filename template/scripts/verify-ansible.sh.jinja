@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export NIX_ABORT_ON_WARN=true
+MODE="${1:---lint}"
+
+run_quiet() {
+  local label="$1"
+  shift
+  local out
+  if ! out="$("$@" 2>&1)"; then
+    echo "FAIL [$label]: $*"
+    echo "$out"
+    return 1
+  fi
+  echo "PASS [$label]"
+}
+
+{% raw %}run_shellcheck() {
+  shopt -s globstar nullglob
+  local files=(scripts/**/*.sh .githooks/* files/**/*.sh roles/**/files/**/*.sh)
+  if ((${#files[@]} > 0)); then
+    shellcheck --severity=style "${files[@]}"
+  fi
+}
+
+run_gitlab_schema() {
+  shopt -s nullglob
+  local files=()
+  if [[ -f .gitlab-ci.yml ]]; then
+    files+=(.gitlab-ci.yml)
+  fi
+  files+=(.gitlab/ci/*.yml)
+  if ((${#files[@]} > 0)); then
+    check-jsonschema --builtin-schema gitlab-ci "${files[@]}"
+  fi
+}
+
+run_j2lint() {
+  shopt -s globstar nullglob
+  local files=(templates/**/*.j2 roles/**/templates/**/*.j2)
+  if ((${#files[@]} > 0)); then
+    uv run j2lint "${files[@]}"
+  fi
+}{% endraw %}
+
+run_syntax_check() {
+  shopt -s globstar nullglob
+  local playbooks=(
+{%- if project_type == 'collection' %}
+    extensions/molecule/shared/converge.yml
+    extensions/molecule/shared/side_effect.yml
+    extensions/molecule/shared/verify.yml
+    extensions/molecule/vm-incus/create.yml
+    extensions/molecule/vm-incus/destroy.yml
+    extensions/molecule/vm-incus/verify.yml
+{%- else %}
+    molecule/shared/converge.yml
+    molecule/shared/side_effect.yml
+    molecule/shared/verify.yml
+    molecule/vm-incus/create.yml
+    molecule/vm-incus/destroy.yml
+    molecule/vm-incus/verify.yml
+{%- endif %}
+    tests_unit/monkeyble/test_playbook.yml
+  )
+  local pb
+  for pb in "${playbooks[@]}"; do
+    if [[ -f $pb ]]; then
+      uv run ansible-playbook --syntax-check "$pb"
+    fi
+  done
+}
+
+run_lint() {
+  local failed=0
+
+  run_quiet "treefmt" nix fmt -- --fail-on-change || failed=1
+  run_quiet "statix" statix check . || failed=1
+  run_quiet "deadnix" deadnix --fail . || failed=1
+  run_quiet "nixf-tidy" ./scripts/check-nixf.sh || failed=1
+  run_quiet "flake-checker" flake-checker --fail-mode || failed=1
+  run_quiet "ruff" ruff check . || failed=1
+  run_quiet "shellcheck" run_shellcheck || failed=1
+  run_quiet "yamllint" yamllint -s . || failed=1
+  run_quiet "ansible-lint" uv run ansible-lint --profile production || failed=1
+  run_quiet "j2lint" run_j2lint || failed=1
+  run_quiet "shellcheck-inline" uv run python3 ./scripts/shellcheck-inline.py || failed=1
+  run_quiet "vault-headers" ./scripts/check-vault-headers.sh || failed=1
+  run_quiet "secrets" betterleaks dir . --redact || failed=1
+{%- if project_type == 'collection' %}
+  run_quiet "antsibull-changelog" uv run antsibull-changelog lint || failed=1
+  run_quiet "antsibull-docs" uv run antsibull-docs lint-collection-docs . || failed=1
+{%- endif %}
+
+  if [[ -f .gitlab-ci.yml || -d .gitlab/ci ]]; then
+    run_quiet "gitlab-ci-schema" run_gitlab_schema || failed=1
+  fi
+
+  if [[ -d .github ]]; then
+    run_quiet "actionlint" actionlint || failed=1
+    run_quiet "zizmor" zizmor --persona=pedantic .github || failed=1
+  fi
+
+  return "$failed"
+}
+
+run_unit() {
+  local failed=0
+
+  run_quiet "syntax-check" run_syntax_check || failed=1
+  run_quiet "hypothesis-pbt" uv run pytest tests_unit/property || failed=1
+  run_quiet "monkeyble" env ANSIBLE_CONFIG=tests_unit/monkeyble/ansible.cfg \
+    uv run monkeyble test -c tests_unit/monkeyble/monkeyble.yml || failed=1
+  run_quiet "little-timmy" uv run little-timmy . || failed=1
+
+  return "$failed"
+}
+
+run_conftest() {
+  shopt -s globstar nullglob
+  local files=()
+{%- if project_type == 'collection' %}
+  files+=(galaxy.yml meta/*.yml roles/**/tasks/*.yml roles/**/handlers/*.yml)
+{%- else %}
+  files+=(meta/*.yml tasks/*.yml handlers/*.yml)
+{%- endif %}
+{% raw %}  if ((${#files[@]} > 0)); then
+    conftest test --policy policy/ansible.rego "${files[@]}"
+  fi{% endraw %}
+}
+
+run_security() {
+  local failed=0
+
+  run_quiet "trivy-ansible" trivy conf --misconfig-scanners ansible --skip-dirs .venv --skip-dirs .direnv --skip-dirs .git --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --format sarif --output trivy-ansible.sarif . || failed=1
+  run_quiet "checkov-ansible" uv run checkov -d . --framework ansible --quiet --compact --output cli --output sarif --output-file-path . || failed=1
+  run_quiet "semgrep-ansible" semgrep --config policy/semgrep-ansible.yml --error --quiet . || failed=1
+  run_quiet "conftest-opa" run_conftest || failed=1
+  run_quiet "sbom-cyclonedx" trivy fs --skip-dirs .venv --skip-dirs .direnv --skip-dirs .git --format cyclonedx --output sbom-ansible.cdx.json . || failed=1
+  run_quiet "trivy-cve" trivy fs --skip-dirs .venv --skip-dirs .direnv --skip-dirs .git --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 . || failed=1
+
+  return "$failed"
+}
+
+run_container() {
+  local failed=0
+{%- if project_type == 'collection' %}
+  run_quiet "ansible-test-sanity" uv run ansible-test sanity --docker || failed=1
+  run_quiet "galaxy-importer" bash -c 'rm -f *.tar.gz && uv run ansible-galaxy collection build --force && uv run python3 -m galaxy_importer.main ./*.tar.gz' || failed=1
+  run_quiet "molecule-podman" bash -c 'cd extensions && uv run molecule test -s default' || failed=1
+{%- else %}
+  run_quiet "molecule-podman" uv run molecule test -s default || failed=1
+{%- endif %}
+  return "$failed"
+}
+
+run_vm() {
+  if [[ -z ${INCUS_REMOTE:-} && ! -e /dev/kvm ]]; then
+    echo "FAIL [vm-incus]: /dev/kvm absent et INCUS_REMOTE non defini (refus d'emulation logicielle lente)."
+    return 1
+  fi
+  if ! command -v incus >/dev/null 2>&1; then
+    echo "FAIL [vm-incus]: commande 'incus' introuvable."
+    return 1
+  fi
+{%- if project_type == 'collection' %}
+  run_quiet "molecule-vm-incus" bash -c 'cd extensions && uv run molecule test -s vm-incus'
+{%- else %}
+  run_quiet "molecule-vm-incus" uv run molecule test -s vm-incus
+{%- endif %}
+}
+
+case "$MODE" in
+--lint) run_lint ;;
+--unit) run_unit ;;
+--security) run_security ;;
+--container) run_container ;;
+--vm) run_vm ;;
+--all)
+  run_lint
+  run_unit
+  run_security
+  run_container
+  run_vm
+  ;;
+*)
+  echo "Usage: $0 [--lint|--unit|--security|--container|--vm|--all]"
+  exit 2
+  ;;
+esac

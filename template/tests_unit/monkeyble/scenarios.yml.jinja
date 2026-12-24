@@ -1,0 +1,31 @@
+---
+monkeyble_scenarios:
+  validate_default_task_flow:
+    name: "Verify directory creation, template inputs, and conditional skip with mocked modules"
+    tasks_to_test:
+      - task: "Ensure configuration directory exists"
+        test_input:
+          - assert_equal:
+              arg_name: mode
+              expected: "0750"
+        mock:
+          config:
+            hpe.monkeyble.monkeyble_module:
+              consider_changed: true
+              result_dict:
+                changed: true
+        should_be_changed: true
+      - task: "Render hardened configuration file"
+        test_input:
+          - assert_equal:
+              arg_name: mode
+              expected: "0640"
+        mock:
+          config:
+            hpe.monkeyble.monkeyble_module:
+              consider_changed: false
+              result_dict:
+                changed: false
+        should_be_changed: false
+      - task: "Ensure secret token file is written safely when provided"
+        should_be_skipped: true

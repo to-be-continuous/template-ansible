@@ -1,0 +1,55 @@
+rules:
+  - id: ansible-no-curl-pipe-shell
+    languages: [yaml]
+    severity: ERROR
+    message: Do not pipe remote downloads into a shell. Download, verify checksum, and execute explicitly.
+    patterns:
+      - pattern-regex: '(curl|wget)[^\n]*\|\s*(ba)?sh'
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+      exclude:
+        - "policy/"
+        - ".github/"
+        - ".gitlab/"
+
+  - id: ansible-no-disable-tls
+    languages: [yaml]
+    severity: ERROR
+    message: TLS certificate validation must stay enabled (remove validate_certs false).
+    pattern: |
+      validate_certs: false
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+      exclude:
+        - "policy/"
+
+  - id: ansible-no-world-writable-chmod
+    languages: [yaml]
+    severity: ERROR
+    message: Do not grant world-writable permissions (chmod 777 / 666) in shell commands.
+    patterns:
+      - pattern-regex: 'chmod\s+(-R\s+)?0?(777|666)\b'
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+      exclude:
+        - "policy/"
+
+  - id: ansible-no-unquoted-http-download
+    languages: [yaml]
+    severity: ERROR
+    message: Use HTTPS instead of plaintext HTTP for get_url or uri tasks.
+    pattern: |
+      url: "http://..."
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+      exclude:
+        - "policy/"
+        - "docs/"

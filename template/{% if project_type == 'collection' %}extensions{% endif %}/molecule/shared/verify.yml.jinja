@@ -1,0 +1,30 @@
+---
+- name: Verify {{ namespace }}.{{ project_name }}.{{ initial_role_name }}
+  hosts: all
+  become: true
+  tasks:
+    - name: Check configuration directory state
+      ansible.builtin.stat:
+        path: /etc/{{ project_name }}
+      register: verify_dir_stat
+
+    - name: Check rendered configuration file state
+      ansible.builtin.stat:
+        path: /etc/{{ project_name }}/service.conf
+      register: verify_conf_stat
+
+    - name: Read rendered configuration file
+      ansible.builtin.slurp:
+        src: /etc/{{ project_name }}/service.conf
+      register: verify_conf_content
+
+    - name: Assert directory, file permissions, and rendered content
+      ansible.builtin.assert:
+        that:
+          - verify_dir_stat.stat.exists | bool
+          - verify_dir_stat.stat.isdir | bool
+          - verify_dir_stat.stat.mode == "0750"
+          - verify_conf_stat.stat.exists | bool
+          - verify_conf_stat.stat.mode == "0640"
+          - "'enabled = true' in (verify_conf_content.content | b64decode)"
+          - "'log_level = info' in (verify_conf_content.content | b64decode)"

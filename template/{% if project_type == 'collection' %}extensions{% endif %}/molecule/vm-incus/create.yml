@@ -1,0 +1,90 @@
+---
+- name: Create ephemeral Incus KVM virtual machines
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    incus_run_id: "{{ lookup('ansible.builtin.env', 'MOLECULE_RUN_ID') | default('local', true) }}"
+    incus_remote: "{{ lookup('ansible.builtin.env', 'INCUS_REMOTE') | default('', true) }}"
+    incus_prefix: "{{ (incus_remote ~ ':') if (incus_remote | length > 0) else '' }}"
+  tasks:
+    - name: Launch Incus KVM virtual machine instances
+      ansible.builtin.command:
+        argv:
+          - incus
+          - launch
+          - "{{ item.image }}"
+          - "{{ incus_prefix }}{{ item.name }}-{{ incus_run_id }}"
+          - --vm
+          - --config
+          - "limits.cpu={{ item.cpu | default('2') }}"
+          - --config
+          - "limits.memory={{ item.memory | default('2GiB') }}"
+      loop: "{{ molecule_yml.platforms }}"
+      register: incus_launch_results
+      changed_when: incus_launch_results.rc == 0
+
+    - name: Wait for incus-agent to answer inside each VM
+      ansible.builtin.command:
+        argv:
+          - incus
+          - exec
+          - "{{ incus_prefix }}{{ item.name }}-{{ incus_run_id }}"
+          - --
+          - "true"
+      loop: "{{ molecule_yml.platforms }}"
+      register: incus_agent_ready
+      until: incus_agent_ready.rc == 0
+      retries: 40
+      delay: 3
+      changed_when: false
+
+    - name: Wait for cloud-init completion inside each VM
+      ansible.builtin.command:
+        argv:
+          - incus
+          - exec
+          - "{{ incus_prefix }}{{ item.name }}-{{ incus_run_id }}"
+          - --
+          - cloud-init
+          - status
+          - --wait
+      loop: "{{ molecule_yml.platforms }}"
+      register: incus_cloud_init
+      changed_when: false
+      failed_when: incus_cloud_init.rc not in [0, 2]
+
+    - name: Wait for systemd boot completion inside each VM
+      ansible.builtin.command:
+        argv:
+          - incus
+          - exec
+          - "{{ incus_prefix }}{{ item.name }}-{{ incus_run_id }}"
+          - --
+          - systemctl
+          - is-system-running
+          - --wait
+      loop: "{{ molecule_yml.platforms }}"
+      register: incus_systemd_boot
+      changed_when: false
+      failed_when: incus_systemd_boot.stdout | trim not in ['running', 'degraded']
+
+    - name: Build Molecule instance configuration entries
+      ansible.builtin.set_fact:
+        incus_instance_entries: >-
+          {{
+            (incus_instance_entries | default([])) + [{
+              'instance': item.name,
+              'address': incus_prefix ~ item.name ~ '-' ~ incus_run_id,
+              'ansible_host': incus_prefix ~ item.name ~ '-' ~ incus_run_id,
+              'ansible_connection': 'community.general.incus',
+              'user': 'root',
+            }]
+          }}
+      loop: "{{ molecule_yml.platforms }}"
+
+    - name: Write Molecule instance config file
+      ansible.builtin.copy:
+        content: "{{ incus_instance_entries | to_nice_yaml }}"
+        dest: "{{ molecule_instance_config }}"
+        mode: "0600"

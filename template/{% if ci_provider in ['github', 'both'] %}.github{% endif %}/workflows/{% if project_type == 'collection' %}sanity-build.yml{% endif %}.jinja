@@ -1,0 +1,39 @@
+name: Collection Sanity and Galaxy Importer
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  sanity-build:
+    name: ansible-test sanity and galaxy-importer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and uv
+        uses: ./.github/actions/setup-nix-uv
+
+      - name: Run ansible-test sanity
+        run: nix develop --command uv run ansible-test sanity --docker
+
+      - name: Build collection tarball and validate with galaxy-importer
+        run: |
+          nix develop --command bash -c '
+            rm -f *.tar.gz
+            uv run ansible-galaxy collection build --force
+            uv run python3 -m galaxy_importer.main ./*.tar.gz
+          '
+
+      - name: Upload collection tarball artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ansible-collection-tarball
+          path: "*.tar.gz"
+          retention-days: 14

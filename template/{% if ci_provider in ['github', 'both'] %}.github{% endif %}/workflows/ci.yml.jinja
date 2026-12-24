@@ -1,0 +1,65 @@
+name: Ansible CI
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - "{{ default_branch }}"
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Static Analysis and Policy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint.yml
+
+  unit:
+    name: Syntax, Hypothesis PBT, and Monkeyble
+    needs:
+      - lint
+    permissions:
+      contents: read
+    uses: ./.github/workflows/unit.yml
+
+  security:
+    name: SAST, OPA Policy, and SBOM CVE Scan
+    needs:
+      - lint
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy and Checkov SARIF reports
+    uses: ./.github/workflows/security.yml
+{%- if project_type == 'collection' %}
+
+  sanity-build:
+    name: Collection Sanity and Galaxy Importer
+    needs:
+      - lint
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sanity-build.yml
+{%- endif %}
+
+  test-podman:
+    name: Molecule Podman (Fast Integration)
+    needs:
+      - unit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-podman.yml
+
+  test-vm-incus:
+    name: Molecule Incus KVM VM (Full Integration)
+    needs:
+      - test-podman
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-vm-incus.yml

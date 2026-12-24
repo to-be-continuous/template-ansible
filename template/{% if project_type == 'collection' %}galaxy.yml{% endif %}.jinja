@@ -1,0 +1,44 @@
+---
+namespace: {{ namespace }}
+name: {{ project_name }}
+version: 0.1.0
+readme: README.md
+authors:
+  - {{ author }}
+description: {{ project_description }}
+license:
+  - {{ license }}
+tags:
+  - linux
+  - infrastructure
+  - security
+dependencies: {}
+repository: https://github.com/{{ namespace | replace('_', '-') }}/{{ project_name | replace('_', '-') }}
+documentation: https://github.com/{{ namespace | replace('_', '-') }}/{{ project_name | replace('_', '-') }}
+homepage: https://github.com/{{ namespace | replace('_', '-') }}/{{ project_name | replace('_', '-') }}
+issues: https://github.com/{{ namespace | replace('_', '-') }}/{{ project_name | replace('_', '-') }}/issues
+build_ignore:
+  - .agents
+  - .copier-answers*.yml
+  - .direnv
+  - .envrc
+  - .git
+  - .github
+  - .githooks
+  - .gitlab
+  - .gitlab-ci.yml
+  - .venv
+  - "*.cdx.json"
+  - "*.sarif"
+  - "*.tar.gz"
+  - flake.lock
+  - flake.nix
+  - lefthook.yml
+  - policy
+  - pyproject.toml
+  - requirements.yml
+  - scripts
+  - statix.toml
+  - tests_unit
+  - treefmt.nix
+  - uv.lock

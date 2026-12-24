@@ -1,0 +1,26 @@
+---
+- name: Destroy ephemeral Incus KVM virtual machines
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    incus_run_id: "{{ lookup('ansible.builtin.env', 'MOLECULE_RUN_ID') | default('local', true) }}"
+    incus_remote: "{{ lookup('ansible.builtin.env', 'INCUS_REMOTE') | default('', true) }}"
+    incus_prefix: "{{ (incus_remote ~ ':') if (incus_remote | length > 0) else '' }}"
+  tasks:
+    - name: Delete Incus VM instances forcefully
+      ansible.builtin.command:
+        argv:
+          - incus
+          - delete
+          - --force
+          - "{{ incus_prefix }}{{ item.name }}-{{ incus_run_id }}"
+      loop: "{{ molecule_yml.platforms }}"
+      register: incus_delete_results
+      failed_when: false
+      changed_when: incus_delete_results.rc == 0
+
+    - name: Remove Molecule instance config file
+      ansible.builtin.file:
+        path: "{{ molecule_instance_config }}"
+        state: absent

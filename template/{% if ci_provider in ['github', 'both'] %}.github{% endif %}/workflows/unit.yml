@@ -1,0 +1,24 @@
+name: Unit and Property Tests
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  unit:
+    name: Syntax, PBT, Monkeyble, and Variable Hygiene
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and uv
+        uses: ./.github/actions/setup-nix-uv
+
+      - name: Run unit and property-based gates
+        run: nix develop --command ./scripts/verify-ansible.sh --unit
