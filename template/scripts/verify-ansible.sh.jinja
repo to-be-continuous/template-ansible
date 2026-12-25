@@ -157,11 +157,11 @@ run_container() {
 
 run_vm() {
   if [[ -z ${INCUS_REMOTE:-} && ! -e /dev/kvm ]]; then
-    echo "FAIL [vm-incus]: /dev/kvm absent et INCUS_REMOTE non defini (refus d'emulation logicielle lente)."
+    echo "FAIL [vm-incus]: /dev/kvm is not available and INCUS_REMOTE is not set (slow software emulation is not allowed)."
     return 1
   fi
   if ! command -v incus >/dev/null 2>&1; then
-    echo "FAIL [vm-incus]: commande 'incus' introuvable."
+    echo "FAIL [vm-incus]: command 'incus' not found."
     return 1
   fi
 {%- if project_type == 'collection' %}
